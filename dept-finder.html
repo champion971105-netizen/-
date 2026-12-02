@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>大學科系查詢系統</title>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--ink:#1f2328;--mute:#6b7280;--line:#e3e1da;--acc:#2f5d50;--acc-ink:#fff;--soft:#e8f0ec;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181a;--card:#202326;--ink:#ecece8;--mute:#9aa0a6;--line:#33373b;--acc:#7fc4ad;--acc-ink:#10201a;--soft:#25322d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16181a;--card:#202326;--ink:#ecece8;--mute:#9aa0a6;--line:#33373b;--acc:#7fc4ad;--acc-ink:#10201a;--soft:#25322d;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 16px}
+.box{display:flex;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+input,select,button{font:inherit;border-radius:8px;border:1px solid var(--line);padding:10px 12px;background:var(--bg);color:var(--ink)}
+input{flex:1 1 200px;min-width:0}
+button{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);cursor:pointer;font-weight:600}
+button:disabled{opacity:.6;cursor:wait}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
+.chip{background:var(--soft);color:var(--ink);border:1px solid var(--line);font-weight:400;padding:4px 10px;font-size:13px;border-radius:99px}
+h2{font-size:17px;margin:26px 0 8px}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-size:13px;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td ul{margin:0;padding-left:18px}
+a{color:var(--acc)}
+.msg{color:var(--mute);padding:16px 4px}
+.err{color:#c0392b}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.sec{background:var(--bg);color:var(--ink);border-color:var(--line)}
+.copybox{width:100%;height:120px;font-size:12px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+.st{font-size:13px;color:var(--mute)}
+.note{font-size:12.5px;color:var(--mute);margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>大學科系查詢系統</h1>
+<p class="sub">輸入想了解的科系，自動整理各校系的學習內容、連結，並在最下方提供推薦科系。</p>
+<div class="box">
+<input id="q" placeholder="例如：資訊工程、心理學、護理、設計…" autocomplete="off">
+<input id="school" placeholder="想看的學校（選填，例如：台灣大學）" autocomplete="off">
+<button id="go">查詢</button>
+</div>
+<div id="out"></div>
+<p class="note">內容由 AI 整理，課程與招生資訊每年會調整，連結為搜尋連結，報考前請以各校系官網為準。</p>
+</main>
+<script>
+(function(){
+var q=document.getElementById('q'),go=document.getElementById('go'),out=document.getElementById('out'),school=document.getElementById('school');
+[q,school].forEach(function(i){i.addEventListener('keydown',function(e){if(e.key==='Enter')run();});});
+go.onclick=run;
+
+function el(tag,txt,cls){var e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;}
+function searchLink(text){
+  var a=el('a','搜尋官網');a.href='https://www.google.com/search?q='+encodeURIComponent(text+' 系所 課程');a.target='_blank';a.rel='noopener noreferrer';return a;
+}
+function table(heads,rows){
+  var w=el('div',null,'wrap'),t=el('table'),h=el('tr');
+  heads.forEach(function(x){h.appendChild(el('th',x));});
+  var th=el('thead');th.appendChild(h);t.appendChild(th);
+  var tb=el('tbody');rows.forEach(function(r){tb.appendChild(r);});t.appendChild(tb);w.appendChild(t);return w;
+}
+function td(c){var d=el('td');if(typeof c==='string')d.textContent=c;else d.appendChild(c);return d;}
+function list(arr){var u=el('ul');(arr||[]).forEach(function(x){u.appendChild(el('li',String(x)));});return u;}
+
+function rowsOf(progs,recs,mode){
+  var a=[];
+  if(mode!=='recs'){a.push(['【各校系學習項目】'],['學校','系所','學習項目','特色','連結']);}
+  (mode==='recs'?[]:progs).forEach(function(p){a.push([p.school,p.department,(p.courses||[]).join('、'),p.focus,/^https:\/\//.test(String(p.site||''))?p.site:'https://www.google.com/search?q='+encodeURIComponent(p.school+' '+p.department+' 系所 課程')]);});
+  if(mode==='both')a.push(['']);
+  if(mode!=='progs'){a.push(['【推薦科系】'],['推薦科系','推薦原因','可能出路','了解更多']);}
+  (mode==='progs'?[]:recs).forEach(function(x){a.push([x.department,x.reason,x.careers,'https://www.google.com/search?q='+encodeURIComponent(x.department+' 系所 課程')]);});
+  return a;
+}
+function toCsv(a){return '\ufeff'+a.map(function(r){return r.map(function(c){return '"'+String(c==null?'':c).replace(/"/g,'""')+'"';}).join(',');}).join('\r\n');}
+function toTsv(a){return a.map(function(r){return r.map(function(c){return String(c==null?'':c).replace(/[\t\r\n]+/g,' ');}).join('\t');}).join('\n');}
+function bar(dept,progs,recs){
+  var w=el('div',null,'bar'),note=el('span','','st'),mode='both';
+  var b1=el('button','僅下載各校系'),b2=el('button','僅下載推薦'),b3=el('button','兩項都下載'),cp=el('button','複製表格','sec');
+  var ta=el('textarea');ta.className='copybox';ta.hidden=true;ta.readOnly=true;
+  function doCopy(){
+    var t=toTsv(rowsOf(progs,recs,mode));
+    var done=function(){note.textContent='已複製，可直接貼到 Excel 或 Google 試算表。';};
+    var fb=function(){ta.value=t;ta.hidden=false;ta.focus();ta.select();var ok=false;try{ok=document.execCommand('copy');}catch(_){}
+      if(ok)done();else note.textContent='請在下方文字框全選後手動複製。';};
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,fb);}else fb();
+  }
+  cp.onclick=function(){mode='both';doCopy();};
+  async function save(m,label){
+    mode=m;
+    try{
+      var d=await claude.use('downloads');
+      if(!d)throw {code:'unavailable'};
+      await d.save({filename:(dept.replace(/[\\\/:*?"<>|]/g,'')||'科系')+'_'+label+'.csv',data:toCsv(rowsOf(progs,recs,m))});
+      note.textContent='已匯出。';
+    }catch(e){
+      if(e&&e.code==='declined'){note.textContent='已取消匯出。';return;}
+      note.textContent='此環境無法匯出，已改為複製。';doCopy();
+    }
+  }
+  b1.onclick=function(){save('progs','各校系學習項目');};
+  b2.onclick=function(){save('recs','推薦科系');};
+  b3.onclick=function(){save('both','科系整理');};
+  [b1,b2,b3,cp,note,ta].forEach(function(n){w.appendChild(n);});
+  return w;
+}
+
+async function run(){
+  var dept=q.value.trim();if(!dept){q.focus();return;}
+  var sc=school.value.trim();
+  out.replaceChildren(el('div','整理中，請稍候…','msg'));go.disabled=true;
+  try{
+    var sample=await claude.use('sample');
+    if(!sample){out.replaceChildren(el('div','目前無法使用 AI 功能，請在 Claude 中開啟此頁面。','msg err'));return;}
+    var prompt='你是熟悉台灣大學升學的顧問。使用者想了解「'+dept+'」相關科系，範圍僅限台灣的大學。'+(sc?'使用者特別想看的學校：「'+sc+'」，請務必把該校的相關系所放在表格最前面；若該校沒有相關系所，請在 focus 說明，並仍列出其他學校。':'')+'\n'+
+    '請只輸出 JSON，不要任何其他文字或程式碼區塊。使用繁體中文。格式：\n'+
+    '{"programs":[{"school":"學校","department":"系所全名","courses":["核心學習項目，4到6項"],"focus":"一句話特色","site":"若你確定該系官網網址請填 https 網址，否則留空字串"}],'+
+    '"recommendations":[{"department":"推薦的相近或延伸科系","reason":"推薦原因","careers":"可能出路"}]}\n'+
+    'programs 列出 6 所具代表性的學校；recommendations 列出 5 個與「'+dept+'」相關但可能適合的科系。內容務必真實，不確定的學校或網址不要編造。';
+    var r=await sample.json(prompt,{cache:false});
+    var progs=(r&&r.programs)||[],recs=(r&&r.recommendations)||[];
+    var frag=document.createDocumentFragment();
+    frag.appendChild(bar(dept,progs,recs));
+    frag.appendChild(el('h2','「'+dept+'」各校系學習項目'));
+    frag.appendChild(table(['學校','系所','學習項目','特色','連結'],progs.map(function(p){
+      var tr=el('tr'),l=el('td');
+      var s=String(p.site||'');
+      if(/^https:\/\//.test(s)){var a=el('a','官網');a.href=s;a.target='_blank';a.rel='noopener noreferrer';l.appendChild(a);l.appendChild(document.createTextNode('　'));}
+      l.appendChild(searchLink(String(p.school||'')+' '+String(p.department||'')));
+      [td(String(p.school||'')),td(String(p.department||'')),td(list(p.courses)),td(String(p.focus||'')),l].forEach(function(c){tr.appendChild(c);});
+      return tr;
+    })));
+    frag.appendChild(el('h2','推薦科系'));
+    frag.appendChild(table(['推薦科系','推薦原因','可能出路','了解更多'],recs.map(function(x){
+      var tr=el('tr');
+      [td(String(x.department||'')),td(String(x.reason||'')),td(String(x.careers||'')),td(searchLink(String(x.department||'')))].forEach(function(c){tr.appendChild(c);});
+      return tr;
+    })));
+    out.replaceChildren(frag);
+  }catch(e){
+    var m=(e&&e.code==='not_granted')?'你尚未允許使用 AI 功能。':(e&&e.code==='rate_limited')?'請求過於頻繁，請稍後再試。':'整理失敗，請再試一次。';
+    out.replaceChildren(el('div',m,'msg err'));
+  }finally{go.disabled=false;}
+}
+})();
+</script>
+</body>
+</html>
